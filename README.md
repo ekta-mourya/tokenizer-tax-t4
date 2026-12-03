@@ -2,7 +2,7 @@
 
 Serving Indian languages with an open LLM costs more than their token count suggests. On one NVIDIA T4, Malayalam costs **18.9×** English per unit of content at 64 concurrent users, while needing only **7.2×** the tokens.
 
-ME 766 (HPC for AI and Machine Learning) capstone project, IIT Bombay.
+(HPC for AI and Machine Learning) capstone project, IIT Bombay.
 
 ## Key results
 
