@@ -1,0 +1,16 @@
+policy,lang,content_tok_s,share_pct,ttft_p95,tpot_p95
+FCFS,ben_Beng,12.9,7.2,27.679,0.0411
+FCFS,eng_Latn,130.4,72.6,29.93,0.0464
+FCFS,hin_Deva,14.2,7.9,25.275,0.0396
+FCFS,mal_Mlym,9.3,5.2,25.579,0.0399
+FCFS,tam_Taml,12.9,7.2,27.364,0.0393
+Token-VTC,ben_Beng,16.8,11.7,15.933,0.0413
+Token-VTC,eng_Latn,84.0,58.8,45.597,0.0457
+Token-VTC,hin_Deva,18.1,12.7,14.722,0.0412
+Token-VTC,mal_Mlym,10.4,7.3,30.161,0.041
+Token-VTC,tam_Taml,13.6,9.5,20.008,0.0411
+Content-VTC,ben_Beng,16.4,21.1,18.66,0.0455
+Content-VTC,eng_Latn,16.9,21.7,100.219,0.0323
+Content-VTC,hin_Deva,17.4,22.4,17.239,0.0461
+Content-VTC,mal_Mlym,11.8,15.1,26.767,0.0452
+Content-VTC,tam_Taml,15.3,19.7,13.951,0.0455

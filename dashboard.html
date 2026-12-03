@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Language-aware GPU scheduler · live</title>
+<style>
+  :root {
+    --ink: #F2F0EA; --muted: #AEB4C2; --bg: #14213D; --card: #1E2D52; --line: #2E3F66;
+    --orange: #E67E22; --blue: #5B9BF0; --bad: #F06B4F;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.4 Inter, system-ui, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 40px; }
+  h1 { font: 700 28px/1.2 "Space Grotesk", Inter, sans-serif; margin: 0 0 4px; }
+  .subtitle { color: var(--muted); margin: 0 0 20px; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 20px; }
+  button, input {
+    background: var(--card); color: var(--ink); border: 2px solid var(--line);
+    border-radius: 10px; padding: 10px 14px; font: 600 15px Inter, sans-serif;
+  }
+  button { cursor: pointer; }
+  button.active { border-color: var(--orange); background: #3A2A1A; }
+  input { font-weight: 400; width: 170px; }
+  #message { color: var(--muted); font-size: 14px; }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .kpi .value { font: 700 34px/1.1 "Space Grotesk", Inter, sans-serif; }
+  .kpi .label { color: var(--muted); font-size: 14px; margin-top: 4px; }
+
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 14px; overflow: hidden; }
+  th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar-cell { width: 40%; }
+  .bar { height: 14px; border-radius: 7px; background: var(--orange); transition: width .6s ease; }
+  .bar.english { background: var(--blue); }
+  .slow { color: var(--bad); }
+  .note { color: var(--muted); font-size: 14px; margin-top: 16px; }
+
+  @media (max-width: 700px) { .wide-only { display: none; } .bar-cell { width: 30%; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Language-aware GPU scheduler · live</h1>
+  <p class="subtitle">One NVIDIA T4 serving Qwen2.5-1.5B to English, Hindi, Bengali, Tamil and Malayalam users at once.
+    The gateway decides whose request reaches the GPU next.</p>
+
+  <div class="controls">
+    <button data-policy="fcfs">First come, first served</button>
+    <button data-policy="token-vtc">Token-fair (VTC)</button>
+    <button data-policy="content-vtc">Content-fair (ours)</button>
+    <input id="admin-key" type="password" placeholder="Demo key" autocomplete="off">
+    <span id="message"></span>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="value" id="fairness">–</div><div class="label">Fairness across languages (Jain index, 1 = equal content for all)</div></div>
+    <div class="kpi"><div class="value" id="total">–</div><div class="label">Content served per second (English-equivalent tokens)</div></div>
+    <div class="kpi"><div class="value" id="worst">–</div><div class="label">Worst-served language (content tokens/s)</div></div>
+    <div class="kpi"><div class="value" id="slots">–</div><div class="label">Requests on the GPU / cap</div></div>
+  </div>
+
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Language</th><th class="wide-only">Tokens vs English</th><th class="bar-cell">Content served</th>
+          <th class="num">Content tok/s</th><th class="num">p95 first token</th>
+          <th class="num wide-only">Queued</th><th class="num wide-only">On GPU</th><th class="num wide-only">Done</th>
+        </tr>
+      </thead>
+      <tbody id="rows"><tr><td colspan="8">Waiting for traffic…</td></tr></tbody>
+    </table>
+  </div>
+  <p class="note" id="note"></p>
+</main>
+
+<script>
+const LANGUAGE_NAMES = {
+  eng_Latn: "English", hin_Deva: "Hindi", ben_Beng: "Bengali", tam_Taml: "Tamil", mal_Mlym: "Malayalam",
+};
+const LANGUAGE_ORDER = Object.keys(LANGUAGE_NAMES);
+const SLOW_FIRST_TOKEN_S = 2;  // the project's p95 latency target
+
+const byId = (id) => document.getElementById(id);
+const format = (value, digits = 1) => (value === null || value === undefined ? "–" : Number(value).toFixed(digits));
+
+function orderOf(language) {
+  const index = LANGUAGE_ORDER.indexOf(language);
+  return index === -1 ? LANGUAGE_ORDER.length : index;  // unknown clients go last
+}
+
+function languageRow(language, stats, maxContent) {
+  const width = (100 * (stats.content_tok_s || 0) / maxContent).toFixed(1);
+  const slow = stats.ttft_p95 !== null && stats.ttft_p95 > SLOW_FIRST_TOKEN_S;
+  const firstToken = stats.ttft_p95 === null ? "–" : `${format(stats.ttft_p95, 2)} s`;
+  const row = document.createElement("tr");
+  row.innerHTML = `
+    <td><b></b></td>
+    <td class="wide-only">${format(stats.ratio)}×</td>
+    <td class="bar-cell"><div class="bar ${language === "eng_Latn" ? "english" : ""}" style="width:${width}%"></div></td>
+    <td class="num">${format(stats.content_tok_s, 0)}</td>
+    <td class="num ${slow ? "slow" : ""}">${firstToken}</td>
+    <td class="num wide-only">${stats.queued ?? 0}</td>
+    <td class="num wide-only">${stats.inflight ?? 0}</td>
+    <td class="num wide-only">${stats.completed}</td>`;
+  row.querySelector("b").textContent = LANGUAGE_NAMES[language] || language;  // client names come from requests
+  return row;
+}
+
+function render(stats) {
+  document.querySelectorAll("button[data-policy]").forEach((button) =>
+    button.classList.toggle("active", button.dataset.policy === stats.policy));
+  byId("admin-key").hidden = !stats.protected;
+
+  const languages = Object.keys(stats.languages).sort((a, b) => orderOf(a) - orderOf(b));
+  const served = languages.filter((l) => stats.languages[l].completed).map((l) => stats.languages[l].content_tok_s);
+  const maxContent = Math.max(1, ...languages.map((l) => stats.languages[l].content_tok_s || 0));
+
+  byId("fairness").textContent = format(stats.jain, 2);
+  byId("total").textContent = format(stats.total_content_tok_s, 0);
+  byId("worst").textContent = served.length ? format(Math.min(...served), 0) : "–";
+  byId("slots").textContent = `${stats.inflight} / ${stats.cap}`;
+  byId("note").textContent = `Numbers cover the last ${stats.window_s} s and refresh every second. ` +
+    `"Content" divides tokens by each language's token ratio, so every language is measured per unit of meaning, not per token.`;
+
+  const rows = byId("rows");
+  if (languages.length) {
+    rows.replaceChildren(...languages.map((l) => languageRow(l, stats.languages[l], maxContent)));
+  }
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("/gateway/stats", { cache: "no-store" });
+    render(await response.json());
+  } catch {
+    byId("message").textContent = "Gateway unreachable";
+  }
+}
+
+async function switchPolicy(button) {
+  const response = await fetch("/gateway/policy", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ policy: button.dataset.policy, key: byId("admin-key").value }),
+  });
+  const body = await response.json();
+  byId("message").textContent = response.ok
+    ? `Switched to ${button.textContent}. Watch the bars over the next ~20 s.`
+    : body.error || "Switch failed";
+  refresh();
+}
+
+document.querySelectorAll("button[data-policy]").forEach((button) =>
+  button.addEventListener("click", () => switchPolicy(button)));
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>

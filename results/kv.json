@@ -1,0 +1,7 @@
+{
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "kv_bytes_per_token": 28672,
+  "layers": 28,
+  "kv_heads": 2,
+  "head_dim": 128
+}

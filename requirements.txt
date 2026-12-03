@@ -1,0 +1,8 @@
+# Everything the Colab notebook needs (GPU runtime).
+vllm==0.32.0
+aiohttp
+datasets
+transformers
+pandas
+numpy
+matplotlib

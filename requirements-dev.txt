@@ -1,0 +1,6 @@
+# Run the tests on any laptop, no GPU or vLLM needed.
+aiohttp
+pandas
+numpy
+matplotlib
+pytest

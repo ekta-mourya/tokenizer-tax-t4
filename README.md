@@ -1,0 +1,117 @@
+# The tokenizer tax on a T4
+
+Serving Indian languages with an open LLM costs more than their token count suggests. On one NVIDIA T4, Malayalam costs **18.9×** English per unit of content at 64 concurrent users, while needing only **7.2×** the tokens.
+
+ME 766 (HPC for AI and Machine Learning) capstone project, IIT Bombay.
+
+## Key results
+
+| | English | Hindi | Bengali | Tamil | Malayalam |
+| --- | --- | --- | --- | --- | --- |
+| Tokens vs English (Qwen2.5, FLORES+ devtest) | 1.0× | 4.4× | 5.0× | 6.1× | 7.2× |
+| Content tokens/s at 64 users | 1,441 | 162 | 114 | 102 | 76 |
+| Cost vs English at 64 users | 1.0× | 8.9× | 12.6× | 14.1× | 18.9× |
+
+- **Superlinear cost (H1):** the slope of log(cost multiplier) vs log(token ratio) rises from 1.07 at 1 user to 1.49 at 64 users.
+- **Spillover (H2):** mixing Malayalam requests in raised English p95 time to first token from 0.52 s to 5.34 s.
+- **Bottleneck:** prefill compute on long prompts, not KV-cache memory (peak use 39%, no preemptions).
+- **Best fix:** `--max-num-batched-tokens 512` cut that delay by 82–83% for both languages with no throughput loss.
+- **Fair scheduling (H3):** a token-fair scheduler (VTC) gives English 59% of the GPU (Jain index 0.51 across languages). Our content-fair version, which divides each charge by the language's token ratio, keeps every language near a 20% share (Jain 0.98–1.00). With equal demand this costs nothing (+11.3% total throughput vs FCFS). With 60% English demand it costs 56.8% of total throughput, so H3 holds only for balanced demand.
+
+![Token ratio](figures/fig1_token_ratio.png)
+
+## Hardware and software
+
+- NVIDIA Tesla T4 (15 GiB, compute capability 7.5), Google Colab, 2 vCPUs, 12 GiB RAM
+- vLLM 0.32.0, Qwen/Qwen2.5-1.5B-Instruct in FP16 (`--dtype half`), TRITON_ATTN backend
+
+## Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `tokentax/` | Shared, tested building blocks: the fair scheduler, live metrics, stream decoding, statistics, language table |
+| `tokenizer_tax.py` | Downloads FLORES+ devtest, computes token ratios and KV bytes per token |
+| `serve.py` | Starts and stops a vLLM server on port 8000 |
+| `bench.py` | Closed-loop streaming benchmark; writes per-request data and `results/summary.csv` |
+| `analyze.py` | Builds figures, the capacity table, H1/H2 tests and the master table |
+| `gateway.py` | Language-aware fair-scheduling gateway (FCFS, token-VTC, content-VTC) with live metrics |
+| `dashboard.html` | Live dashboard page served by the gateway |
+| `analyze_gateway.py` | Compares the three policies (H3): Jain index, content per language, throughput |
+| `tests/` | Unit and end-to-end tests (a fake vLLM server behind the real gateway); no GPU needed |
+| `Dockerfile` | Runs the gateway in a container |
+| `run_capstone.ipynb` | Runs every experiment in order on a Colab T4 |
+| `results/` | Summary tables (`summary.csv`, `master_table.csv`, `capacity.csv`, `tokenizer_tax.csv`, `h1.txt`, `h2.txt`, `h3.txt`, `h3_gw_skew.txt`, `gateway_table*.csv`) |
+| `figures/` | Figures used in the report |
+
+## Reproduce
+
+1. Get a Hugging Face account, accept the terms of [FLORES+](https://huggingface.co/datasets/openlanguagedata/flores_plus) and create a Read token.
+2. Put this whole folder in Google Drive, including `tokentax/`, and open `run_capstone.ipynb` in Colab. Set **Runtime → Change runtime type → T4 GPU**.
+3. In Colab's Secrets panel (key icon), add `HF_TOKEN` with your token and turn on notebook access.
+4. Run the cells in order. Cell 3 (baseline) takes about 45 minutes; cells 4–8 (approaches) about 40 minutes.
+5. Cell 9 writes the figures and tables; Cell 10 displays them.
+
+## Run the tests
+
+No GPU or vLLM needed:
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The tests cover the scheduling policies (including a client hanging up while queued), the windowed throughput count, the H1 and H3 analyses, and the gateway end to end against a fake vLLM server. They also run on every push through GitHub Actions.
+
+## How the code is organised
+
+Each top-level script is a small command-line wrapper; the logic it relies on lives in `tokentax/` so it can be imported and tested on its own.
+
+- `tokentax/scheduler.py`: `FairScheduler`. Admission control (at most N requests on the GPU) plus a pluggable choice of who goes next. Adding a policy means adding a `Policy` value and its rule in `charge()` or `_next_ticket()`.
+- `tokentax/live_metrics.py`: rolling per-language throughput and latency, with an injectable clock for tests.
+- `tokentax/sse.py`: decodes the streamed responses, shared by the benchmark and the gateway.
+- `tokentax/stats.py`: percentile and Jain fairness index, with no dependencies.
+- `tokentax/languages.py`: the languages, their display names and the tokenizer table loader.
+
+## Use the scheduler
+
+`gateway.py` is a drop-in layer for any vLLM (or other OpenAI-compatible) server. It caps how many requests reach the GPU at once and decides who goes next:
+
+| Policy | Who goes next |
+| --- | --- |
+| `fcfs` | Whoever arrived first (vLLM's own behaviour) |
+| `token-vtc` | The language/client that has received the fewest tokens (VTC, Sheng et al., OSDI 2024) |
+| `content-vtc` | The language/client that has received the least **content**: tokens divided by that language's token ratio |
+
+```bash
+pip install aiohttp
+python gateway.py --policy content-vtc --cap 16 --port 9100 --upstream http://localhost:8000
+```
+
+Send requests to `http://localhost:9100/v1/completions` exactly as you would to vLLM, with `"user": "<language code>"` (e.g. `"hin_Deva"`) in the body. Token ratios come from `results/tokenizer_tax.csv`; run `tokenizer_tax.py` to compute them for another tokenizer.
+
+Docker: `docker build -t tax-gateway . && docker run -p 9100:9100 -p 9200:9200 tax-gateway`. On Linux, add `--add-host=host.docker.internal:host-gateway` so the container can reach vLLM on the host.
+
+## Live dashboard
+
+The gateway serves a live page at `/gateway/dashboard`: content served per language, p95 time to first token, queue and GPU slots, and the Jain fairness index, refreshed every second. Policies can be switched from the page.
+
+For a public demo, start the gateway with `--public-port 9200 --admin-key <secret>` and point a tunnel at port 9200 only. That port serves the dashboard, stats and the key-protected policy switch, never the completions endpoint. In Colab, notebook Cells 14–16 do all of this and print a temporary `trycloudflare.com` link.
+
+## Approaches compared against the baseline (A0 = vLLM 0.32.0 defaults)
+
+| ID | Change | Result |
+| --- | --- | --- |
+| A1 | AWQ 4-bit weights | English +23 to +70% content throughput; Malayalam +4 to +33% |
+| A2 | `--max-num-batched-tokens` 2048 / 512 | Mixed-batch p95 first-token time −81% / −83% |
+| A3 | Prefix caching off | English −34% content; Malayalam −5% |
+| A4a | `--gpu-memory-utilization 0.95` | No benefit (KV cache never the limit) |
+| A4b | `--kv-cache-dtype fp8` | Not supported on T4 (engine failed to start) |
+| A5 | Fair-scheduling gateway: FCFS vs token-VTC vs content-VTC | Content-VTC Jain index 0.999 (equal demand, +11.3% throughput) and 0.984 (60% English, −56.8% throughput); token-VTC 0.51 in both |
+
+## Next: a fair access layer over frontier models
+
+The gateway generalises beyond one GPU. Between users and several model APIs it can bill per unit of content (content-VTC applied to cost), route each language to the model with the lowest cost per unit of content, optionally translate Indian-language prompts to English with a small open model and back, and compress or cache context. Content-fair scheduling and admission control are tested here; the other three are designed. See Section 7.1 of the report.
+
+## Licence
+
+MIT, see `LICENSE`.

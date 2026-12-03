@@ -1,0 +1,12 @@
+# Re-created by the notebook
+data/
+logs/
+results/runs/
+demo_results/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
