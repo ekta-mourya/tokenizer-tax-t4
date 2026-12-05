@@ -1,0 +1,17 @@
+# Re-created by the notebook
+data/
+logs/
+results/runs/
+demo_results/
+_site/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+
+# macOS
+.DS_Store
+assistant/data/

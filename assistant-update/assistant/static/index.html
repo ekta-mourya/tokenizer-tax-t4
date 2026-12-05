@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ask in Tamil or Malayalam, pay fewer tokens</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&family=Noto+Sans+Malayalam:wght@400;600&family=Noto+Sans+Tamil:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <p class="eyebrow">Tokenizer tax · fair access layer</p>
+  <h1>Ask in Tamil or Malayalam. Pay for meaning, not for tokens.</h1>
+  <p class="lede">Every answer shows how many tokens it cost, how long it took, and which level of the cache served it.</p>
+</header>
+
+<main>
+  <section class="controls" aria-label="Settings">
+    <div class="group" role="radiogroup" aria-label="Language">
+      <button class="chip" data-lang="ml" aria-pressed="true">മലയാളം</button>
+      <button class="chip" data-lang="ta" aria-pressed="false">தமிழ்</button>
+    </div>
+    <div class="group" role="radiogroup" aria-label="Model provider" id="providers"></div>
+    <div class="group" role="radiogroup" aria-label="Mode">
+      <button class="chip" data-mode="smart" aria-pressed="true">Smart route</button>
+      <button class="chip" data-mode="compare" aria-pressed="false">Compare routes</button>
+    </div>
+    <label class="toggle"><input type="checkbox" id="use-cache" checked> Use cache</label>
+  </section>
+
+  <section class="ask">
+    <div class="input-wrap">
+      <textarea id="question" rows="3" placeholder="Type or dictate your question…" autocomplete="off"></textarea>
+      <button id="mic" class="icon" title="Dictate" aria-label="Dictate">🎙</button>
+    </div>
+    <ul id="suggestions" class="suggestions" hidden></ul>
+    <div class="ask-row">
+      <button id="ask" class="primary">Ask</button>
+      <button id="snippets-toggle" class="link">My text snippets</button>
+      <span id="status" class="muted"></span>
+    </div>
+    <div id="snippets" class="snippets" hidden>
+      <p class="muted">Phrases you use often. Tap one to insert it; saved in this browser only.</p>
+      <ul id="snippet-list"></ul>
+      <div class="snippet-add">
+        <input id="snippet-input" placeholder="Add a phrase in your language">
+        <button id="snippet-save">Save</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="cache-banner" class="banner" hidden></section>
+  <section id="results" class="results"></section>
+
+  <section class="meter" aria-label="Session totals">
+    <h2>Memory hierarchy, this session</h2>
+    <div class="levels">
+      <div class="level"><span class="tag">L1</span><b id="m-l1">0</b><span>browser hits · ~1 ms</span></div>
+      <div class="arrow">→</div>
+      <div class="level"><span class="tag">L2</span><b id="m-l2">0</b><span>server hits · exact or near</span></div>
+      <div class="arrow">→</div>
+      <div class="level model"><span class="tag">Model</span><b id="m-miss">0</b><span>misses · seconds, tokens</span></div>
+    </div>
+    <div class="totals">
+      <div><b id="m-spent">0</b><span>tokens spent</span></div>
+      <div><b id="m-saved">0</b><span>tokens saved by the cache</span></div>
+      <div><b id="m-hitrate">–</b><span>hit rate</span></div>
+    </div>
+    <p class="muted" id="m-method"></p>
+  </section>
+</main>
+
+<footer class="muted">
+  Part of <a href="https://github.com/ekta-mourya/tokenizer-tax-t4">tokenizer-tax-t4</a>.
+  Your API keys stay on the server; questions and answers are cached on the server and in this browser.
+</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

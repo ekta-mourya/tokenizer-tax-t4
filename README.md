@@ -131,6 +131,10 @@ For a public demo, start the gateway with `--public-port 9200 --admin-key <secre
 
 The gateway generalises beyond one GPU. Between users and several model APIs it can bill per unit of content (content-VTC applied to cost), route each language to the model with the lowest cost per unit of content, optionally translate Indian-language prompts to English with a small open model and back, and compress or cache context. Content-fair scheduling and admission control are tested here; the other three are designed. See Section 7.1 of the report.
 
+## Practical tool: the Indic fair assistant
+
+[`assistant/`](assistant/) is a small web app that applies these results to Claude and ChatGPT for Tamil and Malayalam users. It answers through English on the expensive model and translates with a cheap one, overlaps the translation with the answer (pipeline parallelism), and serves repeated questions from a two-level cache (memory hierarchy). Every answer shows its tokens per model, dollar cost and timeline. It deploys to Render from `render.yaml`; see [assistant/README.md](assistant/README.md). It has its own 13 tests (`pytest assistant/tests`) and is not part of the capstone measurements above.
+
 ## Licence
 
 MIT, see `LICENSE`.

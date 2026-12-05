@@ -1,0 +1,18 @@
+# Deploys the Indic fair assistant (assistant/) as a free Render web service.
+services:
+  - type: web
+    name: indic-fair-assistant
+    runtime: python
+    plan: free
+    buildCommand: pip install -r assistant/requirements.txt
+    startCommand: uvicorn assistant.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: APP_PASSCODE
+        sync: false
