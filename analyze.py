@@ -1,7 +1,8 @@
 """Turn results/summary.csv into the report's tables and figures.
 
 Writes to results/:
-    summary_windowed.csv   summary with throughput recounted inside the measured window
+    summary_windowed.csv   summary with throughput recounted inside the measured window; commit it,
+                           since it lets the analysis run without the raw data in results/runs/
     capacity.csv           most users within the SLO and peak content throughput, per language
     h1.txt                 H1: slope of log(cost multiplier) on log(token ratio), per load level
     h2.txt                 H2: English latency alone vs sharing the GPU with Malayalam
@@ -38,6 +39,7 @@ NUMERIC_COLUMNS = [
 LATENCY_COLUMNS = [("ttft_p50", "ttft", 50), ("ttft_p95", "ttft", 95), ("tpot_p50", "tpot", 50),
                    ("tpot_p95", "tpot", 95), ("e2e_p95", "e2e", 95)]
 MIN_REQUESTS_FOR_LATENCY = 5
+WINDOWED_SUMMARY = "summary_windowed.csv"
 
 
 # ---------------------------------------------------------------- windowed throughput
@@ -87,18 +89,41 @@ def recount_run(summary_rows: pd.DataFrame, requests: pd.DataFrame, warmup_s: fl
     return rows
 
 
+def load_raw_run(results_dir: Path, run_id: str) -> tuple[pd.DataFrame, dict] | None:
+    """A run's per-request data and benchmark arguments, or None if they aren't on disk."""
+    run_dir = Path(results_dir) / "runs" / run_id
+    try:
+        requests = pd.read_csv(run_dir / "requests.csv")
+        run_args = json.loads((run_dir / "meta.json").read_text())["args"]
+    except (FileNotFoundError, KeyError, ValueError):
+        return None
+    return requests, run_args
+
+
 def recompute_throughput(results_dir: Path, summary: pd.DataFrame) -> pd.DataFrame:
-    """Apply recount_run to every run that still has its raw data on disk."""
-    recounted = []
+    """Recount every run inside its measured window.
+
+    The raw per-request data (results/runs/) is too large for the repository, so
+    every recount is also saved to summary_windowed.csv. A run without raw data
+    takes its rows from that file, which is how a fresh clone reproduces the
+    committed tables exactly.
+    """
+    saved_path = Path(results_dir) / WINDOWED_SUMMARY
+    saved = pd.read_csv(saved_path) if saved_path.exists() else pd.DataFrame(columns=["run_id"])
+    recounted, not_recounted = [], []
     for run_id, rows in summary.groupby("run_id"):
-        run_dir = Path(results_dir) / "runs" / run_id
-        try:
-            requests = pd.read_csv(run_dir / "requests.csv")
-            run_args = json.loads((run_dir / "meta.json").read_text())["args"]
-        except (FileNotFoundError, KeyError, ValueError):
-            recounted.append(rows)  # keep the original numbers
-            continue
-        recounted.append(recount_run(rows, requests, float(run_args["warmup"]), float(run_args["duration"])))
+        raw = load_raw_run(results_dir, run_id)
+        if raw is not None:
+            requests, run_args = raw
+            recounted.append(recount_run(rows, requests, float(run_args["warmup"]), float(run_args["duration"])))
+        elif run_id in set(saved["run_id"]):
+            recounted.append(saved[saved["run_id"] == run_id])
+        else:
+            recounted.append(rows)  # send-time numbers; less accurate for long requests
+            not_recounted.append(run_id)
+    if not_recounted:
+        print(f"warning: {len(not_recounted)} run(s) have neither raw data nor a saved recount; "
+              f"using their send-time numbers: {', '.join(not_recounted[:3])}{' ...' if len(not_recounted) > 3 else ''}")
     return pd.concat(recounted, ignore_index=True)
 
 
@@ -332,7 +357,7 @@ def main() -> None:
     kv_bytes_per_token = json.loads((args.results / "kv.json").read_text())["kv_bytes_per_token"]
 
     summary = recompute_throughput(args.results, pd.read_csv(args.results / "summary.csv"))
-    summary.to_csv(args.results / "summary_windowed.csv", index=False)
+    summary.to_csv(args.results / WINDOWED_SUMMARY, index=False)
     summary = average_repeats(summary)
     baseline = baseline_runs(summary)
 
