@@ -1,0 +1,7 @@
+FCFS: Jain index 0.367, total content 179.8 tok/s, worst language 9.3 tok/s
+Token-VTC: Jain index 0.513, total content 142.8 tok/s, worst language 10.4 tok/s
+Content-VTC: Jain index 0.984, total content 77.6 tok/s, worst language 11.8 tok/s
+Content-VTC total-throughput change vs FCFS: -56.8% (bar: loss <= 10.0%)
+Content-VTC vs token-VTC: Jain 0.984 vs 0.513; worst language 11.8 vs 10.4 tok/s
+Verdict: H3 not supported: fairest policy is Content-VTC, content-VTC loss 56.8%
+Jain index: 1 = every language gets the same content throughput; 1/n = one language gets all.

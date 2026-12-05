@@ -1,8 +1,8 @@
 Cost multiplier = English content throughput / language content throughput (A0).
 Slope 1 = cost grows linearly with token ratio; >1 = superlinear.
-conc=1: slope=1.068 (95% bootstrap CI 1.039 to 1.129, n=5 languages)
-conc=8: slope=1.251 (95% bootstrap CI 1.225 to 1.430, n=5 languages)
-conc=32: slope=1.405 (95% bootstrap CI 1.364 to 1.651, n=5 languages)
-conc=64: slope=1.490 (95% bootstrap CI 1.009 to 1.571, n=5 languages)
+conc=1: slope=1.103 (95% bootstrap CI 0.935 to 1.131, n=5 languages)
+conc=8: slope=1.247 (95% bootstrap CI 1.219 to 1.430, n=5 languages)
+conc=32: slope=1.400 (95% bootstrap CI 1.343 to 1.567, n=5 languages)
+conc=64: slope=1.487 (95% bootstrap CI 1.026 to 1.564, n=5 languages)
 Verdict: H1 supported at high load
 Caveat: one model, one GPU, 5 languages.

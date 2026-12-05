@@ -42,7 +42,7 @@ function parseSlopes(h1Text) {
 }
 
 // The official per-policy numbers, as analyze_gateway.py wrote them:
-// "Content-VTC: Jain index 0.999, total content 82.8 tok/s, worst language 15.7 tok/s"
+// "Content-VTC: Jain index 0.991, total content 80.4 tok/s, worst language 14.3 tok/s"
 function parsePolicySummary(h3Text) {
   return Object.fromEntries([...h3Text.matchAll(/^([\w-]+): Jain index ([\d.]+), total content ([\d.]+) tok\/s, worst language ([\d.]+) tok\/s/gm)]
     .map(([, policy, jain, total, worst]) => [policy, { jain: +jain, total: +total, worst: +worst }]));

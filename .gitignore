@@ -3,6 +3,7 @@ data/
 logs/
 results/runs/
 demo_results/
+_site/
 
 # Python
 __pycache__/
@@ -10,3 +11,6 @@ __pycache__/
 .pytest_cache/
 .ipynb_checkpoints/
 .venv/
+
+# macOS
+.DS_Store

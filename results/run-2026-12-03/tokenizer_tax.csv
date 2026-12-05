@@ -1,0 +1,6 @@
+lang,tokens_total,ratio_total,ratio_mean,ratio_median,ratio_p90,tokens_per_word,chars_per_token
+eng_Latn,27621,1.0,1.0,1.0,1.0,1.261,4.778
+hin_Deva,121957,4.415,4.49,4.444,5.6,4.756,1.075
+ben_Beng,138814,5.026,5.104,5.04,6.367,7.116,0.93
+tam_Taml,168828,6.112,6.232,6.203,7.81,10.064,0.913
+mal_Mlym,199583,7.226,7.351,7.27,9.286,13.368,0.748

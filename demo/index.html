@@ -14,7 +14,7 @@
 <header class="hero">
   <div class="wrap">
     <p class="eyebrow">Capstone · HPC for AI and Machine Learning · IIT Bombay</p>
-    <h1>Malayalam needs <span data-fill="mal-ratio">7.2</span>× English's tokens for the same sentence, yet costs <span class="hot" data-fill="mal-cost">18.9</span>× as much to serve</h1>
+    <h1>Malayalam needs <span data-fill="mal-ratio">7.2</span>× English's tokens for the same sentence, yet costs <span class="hot" data-fill="mal-cost">18.8</span>× as much to serve</h1>
     <p class="lead">Measured on one NVIDIA T4 serving Qwen2.5-1.5B with vLLM. This page shows why, and two systems fixes that reduce the tax, one of which you can run below.</p>
     <nav class="jump">
       <a href="#tax">The tax</a><a href="#why">Why</a><a href="#chunking">Fix 1: chunking</a><a href="#scheduler">Fix 2: try the scheduler</a><a href="#results">All results</a><a href="#run">Run it</a>
@@ -37,9 +37,9 @@
         <p class="eyebrow">Why</p>
         <h2>Long prompts make prefill compute-bound; memory is never the limit</h2>
         <ul class="facts">
-          <li><b data-fill="kv-peak">39%</b> peak KV-cache use (Malayalam, 64 users), and no request was ever preempted</li>
+          <li><b data-fill="kv-peak">40%</b> peak KV-cache use (Malayalam, 64 users), and no request was ever preempted</li>
           <li><b>≈1,580 FLOP/byte</b> for a Malayalam prefill, far past the T4's ridge of ≈203: compute-bound</li>
-          <li><b><span data-fill="spill-alone">0.52</span> → <span data-fill="spill-mixed">5.34</span> s</b> English p95 wait for the first token once Malayalam shares the GPU</li>
+          <li><b><span data-fill="spill-alone">0.60</span> → <span data-fill="spill-mixed">5.15</span> s</b> English p95 wait for the first token once Malayalam shares the GPU</li>
         </ul>
         <p class="note">The roofline: decode steps (circles) are memory-bound; Indian-language prefills (triangles) are compute-bound, so batching can't hide them.</p>
       </div>
@@ -49,8 +49,8 @@
 
   <section id="chunking" class="wrap">
     <p class="eyebrow">Fix 1 · load balancing</p>
-    <h2>Cutting long prefills into 512-token chunks removes over 80% of the wait</h2>
-    <p>Without a small budget, one long Malayalam prefill takes over the GPU and English requests queue behind it. With chunks, other users' decode steps run between the pieces. The diagram is illustrative; the bars are measured.</p>
+    <h2>Cutting long prefills into chunks removes 62–82% of the wait for both languages</h2>
+    <p>Without a prefill budget, one long Malayalam prefill takes over the GPU and English requests queue behind it. With chunks, other users' decode steps run between the pieces. A 2,048-token budget cut the wait by 77–78% for both languages; 512 helped English most. The diagram is illustrative; the bars are measured.</p>
     <div class="chunk-demo">
       <div class="chunk-controls" role="radiogroup" aria-label="Prefill mode">
         <button class="pill-btn active" data-chunk="whole">Whole prompt at once</button>
@@ -102,7 +102,7 @@
         <p class="note">1.0 would mean cost grows in step with tokens. Above 1, every extra token costs more than the last.</p>
       </div>
       <div>
-        <h3>Gateway policies, measured (50 users, 90 s, two runs averaged)</h3>
+        <h3>Gateway policies, measured (50 users, 90 s, one run per policy)</h3>
         <div class="table-wrap"><table id="table-gateway"></table></div>
       </div>
     </div>

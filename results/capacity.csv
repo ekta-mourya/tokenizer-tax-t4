@@ -1,6 +1,6 @@
 lang,ratio,max_conc_within_slo,peak_content_tok_s,cost_multiplier,naive_linear_prediction
-ben_Beng,5.026,1,114.1,12.629,5.026
-eng_Latn,1.0,64,1441.0,1.0,1.0
-hin_Deva,4.415,1,162.2,8.884,4.415
-mal_Mlym,7.226,1,76.2,18.911,7.226
-tam_Taml,6.112,1,102.3,14.086,6.112
+ben_Beng,5.026,1,112.1,12.504,5.026
+eng_Latn,1.0,64,1401.7,1.0,1.0
+hin_Deva,4.415,1,158.2,8.86,4.415
+mal_Mlym,7.226,1,74.5,18.815,7.226
+tam_Taml,6.112,1,99.9,14.031,6.112

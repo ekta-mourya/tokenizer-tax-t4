@@ -1,4 +1,4 @@
-English alone (conc 16): TTFT p95 0.524s, TPOT p95 24.5 ms
-English mixed with Malayalam (total conc 32): TTFT p95 5.337s, TPOT p95 95.3 ms
-Change: TTFT +918.1%, TPOT +289.0%
+English alone (conc 16): TTFT p95 0.595s, TPOT p95 25.5 ms
+English mixed with Malayalam (total conc 32): TTFT p95 5.150s, TPOT p95 97.6 ms
+Change: TTFT +765.1%, TPOT +282.7%
 Caveat: single run per condition; no confidence interval.
