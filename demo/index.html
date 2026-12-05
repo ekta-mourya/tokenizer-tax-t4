@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The tokenizer tax on a T4: and how scheduling reduces it</title>
+<meta name="description" content="Indian languages cost far more than English to serve on an LLM. Measurements on one NVIDIA T4, and an interactive demo of the scheduling fix.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Capstone · HPC for AI and Machine Learning · IIT Bombay</p>
+    <h1>Malayalam needs <span data-fill="mal-ratio">7.2</span>× English's tokens for the same sentence, yet costs <span class="hot" data-fill="mal-cost">18.9</span>× as much to serve</h1>
+    <p class="lead">Measured on one NVIDIA T4 serving Qwen2.5-1.5B with vLLM. This page shows why, and two systems fixes that reduce the tax, one of which you can run below.</p>
+    <nav class="jump">
+      <a href="#tax">The tax</a><a href="#why">Why</a><a href="#chunking">Fix 1: chunking</a><a href="#scheduler">Fix 2: try the scheduler</a><a href="#results">All results</a><a href="#run">Run it</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section id="tax" class="wrap">
+    <p class="eyebrow">The tax</p>
+    <h2>Cost per unit of content grows about twice as fast as the token count</h2>
+    <p>Same FLORES+ sentences in every language. Grey: how many more tokens the Qwen2.5 tokenizer needs than English. Blue: how much more GPU each unit of content costs at 64 concurrent users.</p>
+    <div class="legend"><span><i class="sw muted"></i>Tokens vs English</span><span><i class="sw cobalt"></i>Cost vs English, 64 users</span></div>
+    <div id="chart-tax" class="chart" role="img" aria-label="Token ratio and cost multiplier per language"></div>
+  </section>
+
+  <section id="why" class="band">
+    <div class="wrap split">
+      <div>
+        <p class="eyebrow">Why</p>
+        <h2>Long prompts make prefill compute-bound; memory is never the limit</h2>
+        <ul class="facts">
+          <li><b data-fill="kv-peak">39%</b> peak KV-cache use (Malayalam, 64 users), and no request was ever preempted</li>
+          <li><b>≈1,580 FLOP/byte</b> for a Malayalam prefill, far past the T4's ridge of ≈203: compute-bound</li>
+          <li><b><span data-fill="spill-alone">0.52</span> → <span data-fill="spill-mixed">5.34</span> s</b> English p95 wait for the first token once Malayalam shares the GPU</li>
+        </ul>
+        <p class="note">The roofline: decode steps (circles) are memory-bound; Indian-language prefills (triangles) are compute-bound, so batching can't hide them.</p>
+      </div>
+      <figure><img src="figures/fig5_roofline.png" alt="T4 roofline: decode points memory-bound, Indian-language prefill points compute-bound" loading="lazy"></figure>
+    </div>
+  </section>
+
+  <section id="chunking" class="wrap">
+    <p class="eyebrow">Fix 1 · load balancing</p>
+    <h2>Cutting long prefills into 512-token chunks removes over 80% of the wait</h2>
+    <p>Without a small budget, one long Malayalam prefill takes over the GPU and English requests queue behind it. With chunks, other users' decode steps run between the pieces. The diagram is illustrative; the bars are measured.</p>
+    <div class="chunk-demo">
+      <div class="chunk-controls" role="radiogroup" aria-label="Prefill mode">
+        <button class="pill-btn active" data-chunk="whole">Whole prompt at once</button>
+        <button class="pill-btn" data-chunk="chunked">512-token chunks</button>
+      </div>
+      <div id="timeline" class="timeline" aria-live="polite"></div>
+    </div>
+    <h3>Measured p95 time to first token, English and Malayalam sharing the GPU (32 users)</h3>
+    <div id="chart-chunking" class="chart" role="img" aria-label="Measured first-token wait under the default and two prefill budgets"></div>
+  </section>
+
+  <section id="scheduler" class="band dark">
+    <div class="wrap">
+      <p class="eyebrow">Fix 2 · fair scheduling · try it</p>
+      <h2>Charge each language per unit of content, not per token, and the GPU is shared fairly</h2>
+      <p>A gateway in front of the GPU lets 16 requests run at once and decides who goes next. Pick a policy and a demand mix. This runs a JavaScript port of the gateway's scheduler on a simulated GPU, using the measured token ratios; the real T4 measurement for the same setting is shown beside it.</p>
+
+      <div class="controls">
+        <div class="policy" role="radiogroup" aria-label="Scheduling policy">
+          <button class="pill-btn active" data-policy="fcfs">First come, first served</button>
+          <button class="pill-btn" data-policy="token-vtc">Token-fair (VTC)</button>
+          <button class="pill-btn" data-policy="content-vtc">Content-fair (ours)</button>
+        </div>
+        <label class="slider">English share of the 50 users: <b id="english-share-label">20%</b>
+          <input id="english-share" type="range" min="20" max="80" step="10" value="20">
+        </label>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><div class="val" id="kpi-jain">–</div><div class="lbl">Fairness across languages (Jain index; 1 = equal content for all)</div></div>
+        <div class="kpi"><div class="val" id="kpi-total">–</div><div class="lbl">Total content served (English-equivalent tokens/s, simulated)</div></div>
+        <div class="kpi"><div class="val" id="kpi-worst">–</div><div class="lbl">Worst-served language (tokens/s, simulated)</div></div>
+        <div class="kpi measured"><div class="val" id="kpi-measured">–</div><div class="lbl" id="kpi-measured-label">Measured on the T4</div></div>
+      </div>
+
+      <div id="sim-bars" class="sim-bars" aria-live="polite"></div>
+      <p class="note" id="sim-clock"></p>
+      <p class="note">Model: continuous batching with step time fitted to the T4 baseline (about 17 ms per token for one user, 48 ms at 64 users) and prompt and answer lengths scaled by each language's token ratio. It reproduces the measured fairness pattern, not every number. The trade-off shows up here too: when English demand is high, content-fair scheduling lowers total throughput, because equal shares slow the cheap language to the pace of the expensive ones.</p>
+    </div>
+  </section>
+
+  <section id="results" class="wrap">
+    <p class="eyebrow">All results</p>
+    <h2>Measured on one T4: the tax compounds as load grows</h2>
+    <div class="split">
+      <div>
+        <h3>Slope of log(cost) against log(token ratio), 95% interval</h3>
+        <div id="chart-slope" class="chart" role="img" aria-label="Cost-versus-token slope by number of users"></div>
+        <p class="note">1.0 would mean cost grows in step with tokens. Above 1, every extra token costs more than the last.</p>
+      </div>
+      <div>
+        <h3>Gateway policies, measured (50 users, 90 s, two runs averaged)</h3>
+        <div class="table-wrap"><table id="table-gateway"></table></div>
+      </div>
+    </div>
+    <h3>Every figure from the analysis</h3>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+  <section id="run" class="band">
+    <div class="wrap">
+      <p class="eyebrow">Run it yourself</p>
+      <h2>Everything here comes from code and data in the repository</h2>
+      <ol class="steps">
+        <li><b>Reproduce the measurements:</b> open <code>run_capstone.ipynb</code> in Colab on a T4 GPU and run the cells in order.</li>
+        <li><b>Re-run the analysis from the committed data:</b> <code>python analyze.py</code>, then <code>python analyze_gateway.py --tag gw</code>.</li>
+        <li><b>Put the scheduler in front of your own vLLM server:</b> <code>python gateway.py --policy content-vtc --upstream http://localhost:8000</code>.</li>
+        <li><b>Run the tests, no GPU needed:</b> <code>pip install -r requirements-dev.txt && pytest</code>.</li>
+      </ol>
+      <p><a class="button" href="https://github.com/ekta-mourya/tokenizer-tax-t4">View the code on GitHub</a></p>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>Ekta Mourya · IIT Bombay · Data: FLORES+ devtest, Qwen2.5-1.5B-Instruct, vLLM 0.32.0, NVIDIA Tesla T4 · MIT licence</p>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

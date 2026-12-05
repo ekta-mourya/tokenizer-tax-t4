@@ -1,6 +1,6 @@
 # The tokenizer tax on a T4
 
-Serving Indian languages with an open LLM costs more than their token count suggests. On one NVIDIA T4, Malayalam costs **18.8×** English per unit of content at 64 concurrent users, while needing only **7.2×** the tokens.
+Serving Indian languages with an open LLM costs more than their token count suggests. On one NVIDIA T4, Malayalam costs **18.9×** English per unit of content at 64 concurrent users, while needing only **7.2×** the tokens.
 
 Capstone project for HPC for AI and Machine Learning, IIT Bombay. **Live demo:** [ekta-mourya.github.io/tokenizer-tax-t4](https://ekta-mourya.github.io/tokenizer-tax-t4/)
 
@@ -9,20 +9,16 @@ Capstone project for HPC for AI and Machine Learning, IIT Bombay. **Live demo:**
 | | English | Hindi | Bengali | Tamil | Malayalam |
 | --- | --- | --- | --- | --- | --- |
 | Tokens vs English (Qwen2.5, FLORES+ devtest) | 1.0× | 4.4× | 5.0× | 6.1× | 7.2× |
-| Content tokens/s at 64 users | 1,402 | 158 | 112 | 100 | 75 |
-| Cost vs English at 64 users | 1.0× | 8.9× | 12.5× | 14.0× | 18.8× |
+| Content tokens/s at 64 users | 1,441 | 162 | 114 | 102 | 76 |
+| Cost vs English at 64 users | 1.0× | 8.9× | 12.6× | 14.1× | 18.9× |
 
-- **Superlinear cost (H1):** the slope of log(cost multiplier) vs log(token ratio) rises from 1.10 at 1 user (95% CI includes 1, so not superlinear there) to 1.25 at 8, 1.40 at 32 and 1.49 at 64 users.
-- **Spillover (H2):** mixing Malayalam requests in raised English p95 time to first token from 0.60 s to 5.15 s (+765%), and p95 time per output token from 25.5 ms to 97.6 ms.
-- **Bottleneck:** prefill compute on long prompts, not KV-cache memory (peak use 40%, no preemptions).
-- **Best fix:** `--max-num-batched-tokens 2048` cut that delay by 77–78% for both languages (512 cut English's by 82%, Malayalam's by 62%), with no loss of Malayalam throughput and +30% for English in the mixed batch.
-- **Fair scheduling (H3):** a token-fair scheduler (VTC) gives English 59% of the GPU (Jain index 0.51 across languages). Our content-fair version, which divides each charge by the language's token ratio, keeps every language near a 20% share (16–24%, Jain 0.99). With equal demand this costs nothing (−0.4% total throughput vs FCFS). With 60% English demand it costs 53.6% of total throughput, so H3 holds only for balanced demand. (One 90 s run per policy.)
+- **Superlinear cost (H1):** the slope of log(cost multiplier) vs log(token ratio) rises from 1.07 at 1 user to 1.49 at 64 users.
+- **Spillover (H2):** mixing Malayalam requests in raised English p95 time to first token from 0.52 s to 5.34 s.
+- **Bottleneck:** prefill compute on long prompts, not KV-cache memory (peak use 39%, no preemptions).
+- **Best fix:** `--max-num-batched-tokens 512` cut that delay by 82–83% for both languages with no throughput loss.
+- **Fair scheduling (H3):** a token-fair scheduler (VTC) gives English 59% of the GPU (Jain index 0.51 across languages). Our content-fair version, which divides each charge by the language's token ratio, keeps every language near a 20% share (Jain 0.98–1.00). With equal demand this costs nothing (+11.3% total throughput vs FCFS). With 60% English demand it costs 56.8% of total throughput, so H3 holds only for balanced demand. (Two 90 s runs per policy, averaged.)
 
 ![Token ratio](figures/fig1_token_ratio.png)
-
-## Replication
-
-Every experiment was run twice, on 3 and 5 December 2026, each time on a fresh Colab T4. The report uses the 5 December run (`results/`, `figures/`), whose executed notebook, with all outputs, is in `notebooks/`. The 3 December tables and figures are in `results/run-2026-12-03/`, with a side-by-side comparison; the conclusions are the same. In that notebook, Cells 9 and 13 analysed both days' runs together; the tables in `results/` come from the 5 December runs alone, so use them rather than the numbers printed in those two cells.
 
 ## Live demo
 
@@ -56,7 +52,6 @@ python -m http.server -d _site 8000    # open http://localhost:8000
 | `tests/` | Unit and end-to-end tests (a fake vLLM server behind the real gateway), a check that the committed results reproduce, and demo checks; no GPU needed |
 | `Dockerfile` | Runs the gateway in a container |
 | `run_capstone.ipynb` | Runs every experiment in order on a Colab T4 |
-| `notebooks/` | The executed notebook of the reported 5 December run, with every output |
 | `results/` | Per-run summary (`summary.csv`), the same recounted inside each measured window (`summary_windowed.csv`, which lets the analysis run without the raw per-request data), and the tables built from them (`master_table.csv`, `capacity.csv`, `tokenizer_tax.csv`, `h1.txt`, `h2.txt`, `h3.txt`, `h3_gw_skew.txt`, `gateway_table*.csv`) |
 | `figures/` | Figures used in the report |
 
@@ -120,12 +115,12 @@ For a public demo, start the gateway with `--public-port 9200 --admin-key <secre
 
 | ID | Change | Result |
 | --- | --- | --- |
-| A1 | AWQ 4-bit weights | English +23 to +71% content throughput; Malayalam +2 to +34% |
-| A2 | `--max-num-batched-tokens` 2048 / 512 | Mixed-batch p95 first-token time: English −78% / −82%, Malayalam −77% / −62% |
-| A3 | Prefix caching off | English −39% content; Malayalam −4% |
-| A4a | `--gpu-memory-utilization 0.95` | No benefit: English −17%, Malayalam −26% (KV cache never the limit) |
+| A1 | AWQ 4-bit weights | English +23 to +70% content throughput; Malayalam +4 to +33% |
+| A2 | `--max-num-batched-tokens` 2048 / 512 | Mixed-batch p95 first-token time −81% / −83% |
+| A3 | Prefix caching off | English −34% content; Malayalam −5% |
+| A4a | `--gpu-memory-utilization 0.95` | No benefit (KV cache never the limit) |
 | A4b | `--kv-cache-dtype fp8` | Not supported on T4 (engine failed to start) |
-| A5 | Fair-scheduling gateway: FCFS vs token-VTC vs content-VTC | Content-VTC Jain index 0.991 (equal demand, −0.4% throughput) and 0.988 (60% English, −53.6% throughput); token-VTC 0.51 in both |
+| A5 | Fair-scheduling gateway: FCFS vs token-VTC vs content-VTC | Content-VTC Jain index 0.999 (equal demand, +11.3% throughput) and 0.984 (60% English, −56.8% throughput); token-VTC 0.51 in both |
 
 ## Next: a fair access layer over frontier models
 

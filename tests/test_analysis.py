@@ -2,7 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analyze import capacity_table, percent_change, recount_run, superlinearity_slopes, tokens_inside_window
+from analyze import (capacity_table, percent_change, recompute_throughput, recount_run, superlinearity_slopes,
+                     tokens_inside_window)
 from analyze_gateway import h3_report, policy_summary
 
 
@@ -69,3 +70,15 @@ def test_h3_rejected_when_throughput_loss_is_too_large():
     runs = gateway_runs(fcfs=[150, 10, 10], token_vtc=[60, 5, 5], content_vtc=[12, 12, 12])
     report = h3_report(policy_summary(runs), max_loss_pct=10)
     assert "H3 not supported" in report
+
+
+def test_runs_without_raw_data_reuse_their_saved_recount(tmp_path):
+    summary = pd.DataFrame({"run_id": ["r1"], "lang": ["mal"], "ratio": [7.0], "content_tok_s": [99.0]})
+    saved = summary.assign(content_tok_s=6.0)  # what an earlier run of analyze.py recounted
+    saved.to_csv(tmp_path / "summary_windowed.csv", index=False)
+    assert recompute_throughput(tmp_path, summary)["content_tok_s"].tolist() == [6.0]
+
+
+def test_runs_with_no_data_at_all_keep_their_send_time_numbers(tmp_path):
+    summary = pd.DataFrame({"run_id": ["r1"], "lang": ["mal"], "ratio": [7.0], "content_tok_s": [99.0]})
+    assert recompute_throughput(tmp_path, summary)["content_tok_s"].tolist() == [99.0]
